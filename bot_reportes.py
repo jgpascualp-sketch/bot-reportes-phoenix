@@ -174,12 +174,12 @@ async def borrar_mensaje_secreto(update: Update):
     SELECCION_CLINICA, HOSPITAL, CONTACTO, TELEFONO, DIRECCION,
     MODELO, TIPO_SERVICIO_MENU, PM_TIPO, MODO_ALCANCE_MAQUINAS, SERIES_LOTE,
     SERIE, HOROMETRO, VERSION_SW, DETALLES, FALLA_TIPO, SOLUCION,
-    CHECKLIST_MENU, REP_PARTE, REP_CANT, REP_OBS, SATISFACCION,
+    CHECKLIST_MENU, REP_PARTE, REP_CANT, REP_OBS, REP_MAS, SATISFACCION,
     SELECCION_INGENIERO, VALIDAR_PIN_ING, REGISTRAR_PIN_JESUS,
     REG_ING_NOMBRE, REG_ING_FIRMA, REG_ING_PIN,
     FECHA, CUSTOMER_NAME, FIRMA_CLIENTE,
     CMD_PIN_NUEVO
-) = range(31)
+) = range(32)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -189,7 +189,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• /cancel - Cancelar operación actual"
     )
 
-# Comando /pin con borrado automático del mensaje para mantenerlo secreto
 async def iniciar_config_pin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🔐 Ingrese el nuevo PIN secreto (mínimo 4 dígitos) para firmar como JESÚS PASCUAL\n"
@@ -219,6 +218,7 @@ async def iniciar_reporte(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["checklist_seleccionados"] = []
     context.user_data["tipos_servicio_seleccionados"] = []
     context.user_data["series_lote"] = []
+    context.user_data["repuestos"] = []
 
     botones = [[nombre] for nombre in clinicas_mem.keys()]
     botones.append(["➕ Nuevo"])
@@ -480,26 +480,54 @@ async def ir_satisfaccion(update):
     await update.message.reply_text("⭐ Satisfacción del cliente:", reply_markup=markup)
     return SATISFACCION
 
+# ==============================================================================
+# REGISTRO DE MÚLTIPLES REPUESTOS (Renglón por renglón)
+# ==============================================================================
 async def get_rep_parte(update: Update, context: ContextTypes.DEFAULT_TYPE):
     txt = update.message.text.strip()
     if txt in ["Sin repuestos / Continuar", "Omitir / Todo Vacío", "Dejar vacío"]:
-        context.user_data["rep_parte"], context.user_data["rep_cant"], context.user_data["rep_obs"] = "", "", ""
         return await ir_satisfaccion(update)
-    context.user_data["rep_parte"] = txt.upper()
-    markup = ReplyKeyboardMarkup([["1"], ["Dejar vacío"]], one_time_keyboard=True, resize_keyboard=True)
-    await update.message.reply_text("⚙️ Cantidad:", reply_markup=markup)
+    context.user_data["rep_actual_parte"] = txt.upper()
+    markup = ReplyKeyboardMarkup([["1", "2", "3"], ["Dejar vacío"]], one_time_keyboard=True, resize_keyboard=True)
+    await update.message.reply_text(f"⚙️ Cantidad para '{context.user_data['rep_actual_parte']}':", reply_markup=markup)
     return REP_CANT
 
 async def get_rep_cant(update: Update, context: ContextTypes.DEFAULT_TYPE):
     txt = update.message.text.strip()
-    context.user_data["rep_cant"] = "" if txt == "Dejar vacío" else txt.upper()
+    context.user_data["rep_actual_cant"] = "" if txt == "Dejar vacío" else txt.upper()
     markup = ReplyKeyboardMarkup([["Dejar vacío"]], one_time_keyboard=True, resize_keyboard=True)
-    await update.message.reply_text("⚙️ Observación del repuesto:", reply_markup=markup)
+    await update.message.reply_text("⚙️ Observación (Remark) de este repuesto:", reply_markup=markup)
     return REP_OBS
 
 async def get_rep_obs(update: Update, context: ContextTypes.DEFAULT_TYPE):
     txt = update.message.text.strip()
-    context.user_data["rep_obs"] = "" if txt == "Dejar vacío" else txt.upper()
+    obs = "" if txt == "Dejar vacío" else txt.upper()
+    
+    lista_rep = context.user_data.setdefault("repuestos", [])
+    lista_rep.append({
+        "parte": context.user_data.get("rep_actual_parte", ""),
+        "cant": context.user_data.get("rep_actual_cant", ""),
+        "obs": obs
+    })
+    
+    resumen = "\n".join([f"  {i+1}. {r['parte']} (Cant: {r['cant'] or '-'})" for i, r in enumerate(lista_rep)])
+    markup = ReplyKeyboardMarkup(
+        [["➕ Agregar otro repuesto"], ["✅ Continuar (Listo con repuestos)"]],
+        one_time_keyboard=True,
+        resize_keyboard=True
+    )
+    await update.message.reply_text(
+        f"📦 Repuestos registrados hasta ahora:\n{resumen}\n\n¿Desea agregar otro repuesto en el siguiente renglón?",
+        reply_markup=markup
+    )
+    return REP_MAS
+
+async def get_rep_mas(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    txt = update.message.text.strip()
+    if "Agregar otro" in txt:
+        nro = len(context.user_data.get("repuestos", [])) + 1
+        await update.message.reply_text(f"⚙️ Ingrese Nombre del repuesto #{nro}:", reply_markup=ReplyKeyboardRemove())
+        return REP_PARTE
     return await ir_satisfaccion(update)
 
 # ==============================================================================
@@ -632,7 +660,7 @@ async def get_reg_ing_pin(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def get_fecha(update: Update, context: ContextTypes.DEFAULT_TYPE):
     txt = update.message.text.strip()
     if txt == "Ingresar otra fecha":
-        await update.message.reply_text("Escriba la fecha (ej: 17/11/2026):", reply_markup=ReplyKeyboardRemove())
+        await update.message.reply_text("Escriba la fecha (ej: 22/11/2026):", reply_markup=ReplyKeyboardRemove())
         return FECHA
     context.user_data["fecha"] = txt
     cont = context.user_data.get("contacto", "")
@@ -688,7 +716,7 @@ def construir_docx_individual(plantilla, udata, serie_actual):
     solucion = udata.get("solucion", "")
     tipos_serv_sel = udata.get("tipos_servicio_seleccionados", [])
     falla_tipo = udata.get("falla_tipo", "")
-    rep_p, rep_c, rep_o = udata.get("rep_parte", ""), udata.get("rep_cant", ""), udata.get("rep_obs", "")
+    lista_repuestos = udata.get("repuestos", [])
     satisfaccion = udata.get("satisfaccion", "")
     checklist_sel = udata.get("checklist_seleccionados", [])
     ingeniero = udata.get("ingeniero", "JESUS GUILLERMO PASCUAL CHALAN")
@@ -813,22 +841,39 @@ def construir_docx_individual(plantilla, udata, serie_actual):
                         if es_chk: run.bold = True
                         break
 
-    if rep_p or rep_c or rep_o:
+    # Escritura de múltiples repuestos renglón por renglón
+    if lista_repuestos:
         idx_head = None
         for i_r, r_obj in enumerate(t.rows):
             txt_row = " ".join([c.text.lower() for c in r_obj.cells])
             if "component name" in txt_row or "nombre de la parte" in txt_row:
                 idx_head = i_r
                 break
-        if idx_head is not None and idx_head + 1 < len(t.rows):
-            fila_datos = t.rows[idx_head + 1]
-            if len(fila_datos.cells) >= 4:
-                c_nombre, c_cant, c_obs = fila_datos.cells[2], (fila_datos.cells[3] if len(fila_datos.cells) > 3 else None), (fila_datos.cells[-1] if len(fila_datos.cells) > 4 else None)
-            else:
-                c_nombre, c_cant, c_obs = fila_datos.cells[1], (fila_datos.cells[2] if len(fila_datos.cells) > 2 else None), None
-            if rep_p and c_nombre: escribir_con_espacio(c_nombre, rep_p)
-            if rep_c and c_cant: escribir_con_espacio(c_cant, rep_c)
-            if rep_o and c_obs: escribir_con_espacio(c_obs, rep_o)
+        if idx_head is not None:
+            for offset, rep_item in enumerate(lista_repuestos):
+                fila_idx = idx_head + 1 + offset
+                if fila_idx >= len(t.rows):
+                    break
+                fila_datos = t.rows[fila_idx]
+                txt_check_fin = " ".join([c.text.lower() for c in fila_datos.cells])
+                if "satisfaction" in txt_check_fin or "satisfacción" in txt_check_fin:
+                    break
+
+                if len(fila_datos.cells) >= 4:
+                    c_nombre = fila_datos.cells[2]
+                    c_cant = fila_datos.cells[3] if len(fila_datos.cells) > 3 else None
+                    c_obs = fila_datos.cells[-1] if len(fila_datos.cells) > 4 else None
+                else:
+                    c_nombre = fila_datos.cells[1]
+                    c_cant = fila_datos.cells[2] if len(fila_datos.cells) > 2 else None
+                    c_obs = None
+
+                if rep_item.get("parte") and c_nombre:
+                    escribir_con_espacio(c_nombre, rep_item["parte"])
+                if rep_item.get("cant") and c_cant:
+                    escribir_con_espacio(c_cant, rep_item["cant"])
+                if rep_item.get("obs") and c_obs:
+                    escribir_con_espacio(c_obs, rep_item["obs"])
 
     opciones_sat = ["Satisfecho (Satisfield)", "Relativamente satisfecho", "Normal (Normal)", "Insatisfecho (Dissatisfield)", "Muy Insatisfecho (Very Dissatisfield)"]
     for r in t.rows:
@@ -976,6 +1021,7 @@ def main():
             REP_PARTE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_rep_parte)],
             REP_CANT: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_rep_cant)],
             REP_OBS: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_rep_obs)],
+            REP_MAS: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_rep_mas)],
             SATISFACCION: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_satisfaccion)],
             SELECCION_INGENIERO: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_seleccion_ingeniero)],
             VALIDAR_PIN_ING: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_validar_pin_ing)],
