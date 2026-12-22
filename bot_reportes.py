@@ -103,10 +103,10 @@ CLINICAS_BASE = {
         "telefono": "94158967",
         "direccion": "AV. MEXICO N° 685 - COMAS"
     },
-        "NOMBRE DE LA NUEVA CLINICA SAC": {
-        "contacto": "NOMBRE DEL CONTACTO",
-        "telefono": "999888777",
-        "direccion": "DIRECCION COMPLETA"
+        "INTERDIAL NORTE S.A.C.": {
+        "contacto": "RICHARD HUAMAN VEGA",
+        "telefono": "927714063",
+        "direccion": "CAL.B MZA. D LOTE. 37 URB. PANAMERICANA NORTE INDEPENDENCIA - LIMA - LIMA"
         }
 }
 
