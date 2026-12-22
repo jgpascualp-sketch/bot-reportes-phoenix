@@ -102,7 +102,12 @@ CLINICAS_BASE = {
         "contacto": "SRTA. ELVA",
         "telefono": "94158967",
         "direccion": "AV. MEXICO N° 685 - COMAS"
-    }
+    },
+        "NOMBRE DE LA NUEVA CLINICA SAC": {
+        "contacto": "NOMBRE DEL CONTACTO",
+        "telefono": "999888777",
+        "direccion": "DIRECCION COMPLETA"
+        }
 }
 
 OPCIONES_PM = {
